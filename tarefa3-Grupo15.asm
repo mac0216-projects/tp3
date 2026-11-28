@@ -19,6 +19,42 @@ section .bss
 section .text
 
 _start:
+
+; --- Abre arquivo de entrada (modo 0 = somente leitura) ---
+    push 0                               ; 2° parametro - empilha o modo de abertura (0 = O_RDONLY)
+    push nome_entrada                    ; 1° parametro - empilha o endereço de nome_entrada
+    call abre_arquivo                    ; chama a subrotina
+    add rsp, 16                          ; ao voltar, descarta modo e nome_entrada da pilha
+    mov [descr_entrada], rax             ; salva o descritor do arquivo de entrada
+
+    ; --- Abre arquivo de saída (modo 577 = escrita, cria e trunca) ---
+    push 577                             ; 2° parametro - empilha o modo de abertura (577)
+    push nome_saida                      ; 1° parametro - empilha o endereço de nome_saida
+    call abre_arquivo                    ; chama a subrotina
+    add rsp, 16                          ; ao voltar, descarta modo e nome_saida da pilha
+    mov [descr_saida], rax               ; salva o descritor do arquivo de saída
+
+;--------------------------------------------------------------------------
+; função: abre_arquivo(char* nome_arquivo, int modo_abertura)
+; objetivo: abre ou cria um arquivo usando a syscall open
+; parametro: [rbp + 16] -> char* nome_arquivo
+;            [rbp + 24] -> int modo_abertura
+; retorno: rax -> descritor do arquivo aberto (ou < 0 em caso de erro)
+;--------------------------------------------------------------------------
+abre_arquivo:
+
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+    mov rax, 2                           ; syscall: sys_open
+    mov rdi, [rbp + 16]                  ; nome do arquivo
+    mov rsi, [rbp + 24]                  ; modo de abertura (0 = leitura, 577 = escrita)
+    mov rdx, 438                         ; permissões (rw-r--r--)
+    syscall
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
     ; TODO: solicitar e ler nome do arquivo de entrada
     ; TODO: solicitar e ler nome do arquivo de saída
     ; TODO: abrir arquivos usando abre_arquivo
