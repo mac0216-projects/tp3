@@ -152,6 +152,45 @@ abre_arquivo:
     pop rbp                              ; restaura o RBP antigo
     ret                                  ; retorna para a proxima instrução depois do call
 
+;--------------------------------------------------------------------------
+; função: le_byte_arquivo(int descritor_arquivo, char* byte_arq)
+; objetivo: lê 1 byte de um arquivo aberto usando a syscall read
+; parametro: [rbp + 16] -> int descritor_arquivo
+;            [rbp + 24] -> char* byte_arq
+; retorno: rax -> quantidade de bytes lidos (1 se leu, 0 se chegou ao fim/EOF)
+;--------------------------------------------------------------------------
+le_byte_arquivo:
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+    mov rax, 0                           ; syscall: sys_read
+    mov rdi, [rbp + 16]                  ; descritor do arquivo (1° parametro)
+    mov rsi, [rbp + 24]                  ; endereço da variável byte_arq (2° parametro)
+    mov rdx, 1                           ; quantidade de bytes que queremos ler (1)
+    syscall                              ; lê 1 byte do arquivo e retorna a quantidade de bytes lidos em rax
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
+;--------------------------------------------------------------------------
+; função: fecha_arquivo(int descritor_arquivo)
+; objetivo: fecha um arquivo aberto usando a syscall close
+; parametro: [rbp + 16] -> int descritor_arquivo
+; retorno: rax -> 0 em caso de sucesso
+;--------------------------------------------------------------------------
+fecha_arquivo:
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+
+    mov rax, 3                           ; syscall: sys_close
+    mov rdi, [rbp + 16]                  ; descritor do arquivo (1° parametro)
+    syscall                              ; fecha o arquivo
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
+
     ; [x] TODO: solicitar e ler nome do arquivo de entrada
     ; [x] TODO: solicitar e ler nome do arquivo de saída
     ; [x] TODO: abrir arquivos usando abre_arquivo
