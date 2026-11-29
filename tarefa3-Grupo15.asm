@@ -61,6 +61,138 @@ _start:
     add rsp, 16                          ; ao voltar, descarta modo e nome_saida da pilha
     mov [descr_saida], rax               ; salva o descritor do arquivo de saída
 
+    ; --- 5. Loop principal de leitura e decodificação UTF-8 ---
+loop_leitura:
+    ; Lê o 1° byte do próximo caractere
+    push byte_arq                        ; 2° parametro - endereço de byte_arq
+    push qword [descr_entrada]           ; 1° parametro - descritor de entrada
+    call le_byte_arquivo                 ; retorna 1 em rax se leu, ou 0 se chegou ao EOF
+    add rsp, 16                          ; descarta os 2 parametros da pilha
+
+    cmp rax, 0                           ; chegou ao fim do arquivo?
+    je .fim_leitura_arquivo              ; se rax == 0, sai do loop para fechar arquivos
+
+    ; Identifica o tamanho do caractere UTF-8 pelo prefixo do 1° byte
+    movzx rax, byte [byte_arq]           ; copia o 1° byte para rax
+    and rax, 10000000b                   ; testa o 1° bit
+    cmp rax, 0                           ; começa com 0?
+    je .caso_1_byte
+
+    movzx rax, byte [byte_arq]           ; recarrega o 1° byte original
+    and rax, 11100000b                   ; testa os 3 primeiros bits
+    cmp rax, 11000000b                   ; começa com 110?
+    je .caso_2_bytes
+
+    movzx rax, byte [byte_arq]           ; recarrega o 1° byte original
+    and rax, 11110000b                   ; testa os 4 primeiros bits
+    cmp rax, 11100000b                   ; começa com 1110?
+    je .caso_3_bytes
+
+    movzx rax, byte [byte_arq]           ; recarrega o 1° byte original
+    and rax, 11111000b                   ; testa os 5 primeiros bits
+    cmp rax, 11110000b                   ; começa com 11110?
+    je .caso_4_bytes
+
+.caso_1_byte:
+    movzx rbx, byte [byte_arq]           ; o próprio byte já é o code point
+    mov [code_point], rbx                ; salva na variável compartilhada
+    jmp .proximo_caractere
+
+.caso_2_bytes:
+    movzx rbx, byte [byte_arq]           ; pega o 1° byte (110xxxxx)
+    and rbx, 00011111b                   ; mantém apenas os 5 bits de dados
+    shl rbx, 6                           ; abre 6 bits à direita para o 2° byte
+
+    push byte_arq                        ; lê o 2° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 2° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+
+    mov [code_point], rbx                ; salva o code point completo
+    jmp .proximo_caractere
+
+.caso_3_bytes:
+    movzx rbx, byte [byte_arq]           ; pega o 1° byte (1110xxxx)
+    and rbx, 00001111b                   ; mantém apenas os 4 bits de dados
+    shl rbx, 6                           ; abre 6 bits à direita para o 2° byte
+
+    push byte_arq                        ; lê o 2° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 2° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+    shl rbx, 6                           ; abre 6 bits à direita para o 3° byte
+
+    push byte_arq                        ; lê o 3° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 3° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+
+    mov [code_point], rbx                ; salva o code point completo
+    jmp .proximo_caractere
+
+.caso_4_bytes:
+    movzx rbx, byte [byte_arq]           ; pega o 1° byte (11110xxx)
+    and rbx, 00000111b                   ; mantém apenas os 3 bits de dados
+    shl rbx, 6                           ; abre 6 bits à direita para o 2° byte
+
+    push byte_arq                        ; lê o 2° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 2° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+    shl rbx, 6                           ; abre 6 bits à direita para o 3° byte
+
+    push byte_arq                        ; lê o 3° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 3° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+    shl rbx, 6                           ; abre 6 bits à direita para o 2° byte
+
+    push byte_arq                        ; lê o 4° byte (10xxxxxx)
+    push qword [descr_entrada]
+    call le_byte_arquivo
+    add rsp, 16
+
+    movzx rax, byte [byte_arq]           ; pega o 4° byte
+    and rax, 00111111b                   ; mantém apenas os 6 bits de dados
+    or rbx, rax                          ; junta com os bits do 1° byte
+
+    mov [code_point], rbx                ; salva o code point completo
+    jmp .proximo_caractere
+    
+.proximo_caractere:
+    ; --- PONTO DE INTEGRAÇÃO (gera_string_hexadecimal + grava_string_arquivo) ---
+    ; O valor inteiro já está pronto em [code_point]
+    jmp loop_leitura                     ; volta para ler o próximo caractere
+
+.fim_leitura_arquivo:
+    push qword [descr_entrada]           ; fecha arquivo de entrada
+    call fecha_arquivo
+    add rsp, 8
+
+    push qword [descr_saida]             ; fecha arquivo de saída
+    call fecha_arquivo
+    add rsp, 8
+
     jmp fim_programa                     ; encerra o programa
 
 ;--------------------------------------------------------------------------
@@ -194,11 +326,11 @@ fecha_arquivo:
     ; [x] TODO: solicitar e ler nome do arquivo de entrada
     ; [x] TODO: solicitar e ler nome do arquivo de saída
     ; [x] TODO: abrir arquivos usando abre_arquivo
-    ; [ ] TODO: loop de leitura byte a byte
-    ; [ ] TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
-    ; [ ] TODO: combinar bits para reconstruir o code point
+    ; [x] TODO: loop de leitura byte a byte
+    ; [x] TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
+    ; [x] TODO: combinar bits para reconstruir o code point
     ; [ ] TODO: chamar gera_string_hexadecimal e grava_string_arquivo
-    ; [ ] TODO: fechar os arquivos e encerrar com sys_exit
+    ; [x] TODO: fechar os arquivos e encerrar com sys_exit
 
 fim_programa:
     ; exit(0) - Encerra o programa
