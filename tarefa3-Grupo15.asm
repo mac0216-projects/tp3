@@ -1,6 +1,5 @@
-; Esqueleto NASM x86-64 Linux
-
-global _start
+global _start, nome_saida, code_point
+extern gera_string_hexadecimal
 
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
@@ -180,8 +179,14 @@ loop_leitura:
     jmp .proximo_caractere
     
 .proximo_caractere:
-    ; --- PONTO DE INTEGRAÇÃO (gera_string_hexadecimal + grava_string_arquivo) ---
-    ; O valor inteiro já está pronto em [code_point]
+    ; Converte o code_point e grava o resultado em buffer_hex.
+    ; A função recebe (valor, buffer), então empilhamos os argumentos ao contrário.
+    lea rax, [rel buffer_hex]
+    push rax
+    push qword [rel code_point]
+    call gera_string_hexadecimal
+    add rsp, 16
+
     jmp loop_leitura                     ; volta para ler o próximo caractere
 
 .fim_leitura_arquivo:

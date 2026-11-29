@@ -1,8 +1,23 @@
-%: %.asm FORCE
-	nasm -f elf64 $< -o $@.o && ld $@.o -o $@ && ./$@
+BUILD_DIR := build
+TARGET := $(BUILD_DIR)/tarefa3-Grupo15
 
-.PHONY: FORCE clean
-FORCE:
+SOURCES := tarefa3-Grupo15.asm $(wildcard src/*/*.asm)
+VPATH := $(sort $(dir $(SOURCES)))
+OBJECTS := $(addprefix $(BUILD_DIR)/,$(notdir $(SOURCES:.asm=.o)))
+
+.PHONY: all run clean
+
+all: $(TARGET)
+
+$(TARGET): $(OBJECTS)
+	ld -o $@ $^
+
+$(BUILD_DIR)/%.o: %.asm
+	mkdir -p $(BUILD_DIR)
+	nasm -f elf64 $< -o $@
+
+run: $(TARGET)
+	./$(TARGET)
 
 clean:
-	rm -f *.o
+	rm -f $(OBJECTS) $(TARGET)
