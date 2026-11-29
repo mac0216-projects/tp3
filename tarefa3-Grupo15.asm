@@ -1,4 +1,3 @@
-
 ; Esqueleto NASM x86-64 Linux
 
 global _start
@@ -9,10 +8,10 @@ section .data
     TAM_MAX_LEITURA equ 256
 
 section .bss
-    nome_entrada resb 256
-    nome_saida   resb 256
-    byte_arq     resb 1
-    buffer_hex   resb 16
+    nome_entrada  resb 256
+    nome_saida    resb 256
+    byte_arq      resb 1
+    buffer_hex    resb 16
     descr_entrada resq 1
     descr_saida   resq 1
     code_point    resq 1
@@ -20,22 +19,24 @@ section .bss
 section .text
 
 _start:
+    ; --- 1. Solicita e lê o nome do arquivo de entrada ---
     push msg_entrada                     ; empilha o endereço de msg_entrada
     call escreve_string                  ; chama a subrotina
     add rsp, 8                           ; ao voltar, descarta msg_entrada da pilha
 
-    push TAM_MAX_LEITURA                 ; 2° paramentro - empilha o valor de TAM_MAX_LEITURA
-    push nome_entrada                    ; 1° paramentro - empilha o endereço de nome_entrada
+    push TAM_MAX_LEITURA                 ; 2° parametro - empilha o valor de TAM_MAX_LEITURA
+    push nome_entrada                    ; 1° parametro - empilha o endereço de nome_entrada
     call le_string                       ; chama a subrotina
     add rsp, 16                          ; ao voltar, descarta TAM_MAX_LEITURA e nome_entrada da pilha
     
+    ; --- 2. Solicita e lê o nome do arquivo de saída ---
     push msg_saida                       ; empilha o endereço de msg_saida
     call escreve_string                  ; chama a subrotina
     add rsp, 8                           ; ao voltar, descarta msg_saida da pilha
 
-    push TAM_MAX_LEITURA                 ; 2° paramentro - empilha o valor de TAM_MAX_LEITURA
-    push nome_saida                      ; 1° paramentro - empilha o endereço de nome_saida
-    call le_string                       ; chama a subrotna
+    push TAM_MAX_LEITURA                 ; 2° parametro - empilha o valor de TAM_MAX_LEITURA
+    push nome_saida                      ; 1° parametro - empilha o endereço de nome_saida
+    call le_string                       ; chama a subrotina
     add rsp, 16                          ; ao voltar, descarta TAM_MAX_LEITURA e nome_saida da pilha
 
     ; TEST --------------
@@ -46,22 +47,36 @@ _start:
     call escreve_string
     add rsp, 8
 
+    ; --- 3. Abre arquivo de entrada (modo 0 = somente leitura) ---
+    push 0                               ; 2° parametro - empilha o modo de abertura (0 = O_RDONLY)
+    push nome_entrada                    ; 1° parametro - empilha o endereço de nome_entrada
+    call abre_arquivo                    ; chama a subrotina
+    add rsp, 16                          ; ao voltar, descarta modo e nome_entrada da pilha
+    mov [descr_entrada], rax             ; salva o descritor do arquivo de entrada
+
+    ; --- 4. Abre arquivo de saída (modo 577 = escrita, cria e trunca) ---
+    push 577                             ; 2° parametro - empilha o modo de abertura (577)
+    push nome_saida                      ; 1° parametro - empilha o endereço de nome_saida
+    call abre_arquivo                    ; chama a subrotina
+    add rsp, 16                          ; ao voltar, descarta modo e nome_saida da pilha
+    mov [descr_saida], rax               ; salva o descritor do arquivo de saída
+
     jmp fim_programa                     ; encerra o programa
 
 ;--------------------------------------------------------------------------
 ; função: escreve_string(char* buffer)
 ; objetivo: escreve na saida padrão (stdout) uma string terminada em null
-; paramentro (pilha): [rbp + 16] -> char* buffer (endereço da string)
+; parametro (pilha): [rbp + 16] -> char* buffer (endereço da string)
 ; retorno: nenhum
 ;--------------------------------------------------------------------------
 escreve_string: 
     push rbp                             ; salva o RBP antigo na pilha
     mov rbp, rsp                         ; fixa RBP como referencia desta função
-    mov rsi, [rbp + 16]                  ; le da pilha o entendeço da string (1° paramentro)
+    mov rsi, [rbp + 16]                  ; le da pilha o endereço da string (1° parametro)
     xor rdx, rdx                         ; zera o contador de tamanho (rdx = 0)
 
 .loop_tamanho:
-    cmp byte [rsi + rdx], 0              ; o byre atual é NUL (0)?
+    cmp byte [rsi + rdx], 0              ; o byte atual é NUL (0)?
     je .fim_loop                         ; se for 0, terminou o loop
     inc rdx                              ; se não for, rdx = rdx + 1
     jmp .loop_tamanho                    ; faça o loop novamente, testa o proximo byte
@@ -82,44 +97,103 @@ escreve_string:
 
 ;--------------------------------------------------------------------------
 ; função: le_string(char* buffer, int tam_max)
-; objetivo: lê a entrada padrão (stdin) digitaa pelo usuario
-; paramentro: (pilha): [rbp + 16] -> char* buffer
-;             (inteiro): [rbp + 24] -> int tam_max
+; objetivo: lê a entrada padrão (stdin) digitada pelo usuario
+; parametro: [rbp + 16] -> char* buffer
+;            [rbp + 24] -> int tam_max
 ; retorno: string digitada pelo usuario gravada no buffer
-;           rax -> quantidade de caracteres lidos
+;          rax -> quantidade de caracteres lidos
 ;--------------------------------------------------------------------------
 le_string:
-    push rbp                            ; salva o RBP antigo na pilha
-    mov rbp, rsp                        ; fixa RBP como referencia desta função
-    mov rsi, [rbp + 16]                 ; le da pilha o endereço do buffer (1° paramentro)
-    mov rdx, [rbp + 24]                 ; le da pilha o tamanho maximo (2° paramentro)
-    dec rdx                             ; se o usuario digitar nos 256 bytes, libera o ultimo byte para colocar o nulo '\0'
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+    mov rsi, [rbp + 16]                  ; le da pilha o endereço do buffer (1° parametro)
+    mov rdx, [rbp + 24]                  ; le da pilha o tamanho maximo (2° parametro)
+    dec rdx                              ; se o usuario digitar nos 256 bytes, libera o ultimo byte para colocar o nulo '\0'
 
-    mov rax, 0                          ; syscall read
-    mov rdi, 0                          ; descritor de arquivo 0 para stdin (entrada padrão/terminal)
+    mov rax, 0                           ; syscall read
+    mov rdi, 0                           ; descritor de arquivo 0 para stdin (entrada padrão/terminal)
     ; rsi já contem o endereço do buffer
     ; rdx já contem o valor do tamanho maximo
-    syscall                             ; ler entrada - programa para aqui e aguarda a entrada do usuario
+    syscall                              ; ler entrada - programa para aqui e aguarda a entrada do usuario
 
-    cmp rax, 0                          ; verifica o resultado da leitura, se chgou ao fim(0) ou eu erro (<0)
-    jl .fim_leitura                     ; se rax < 0 (erro)
-    je .colocar_nulo                    ; se rax == 0, coloca o '\0' no inicio do buffe em caso de entrada vazia
+    cmp rax, 0                           ; verifica o resultado da leitura, se chegou ao fim(0) ou deu erro (<0)
+    jl .fim_leitura                      ; se rax < 0 (erro)
+    je .colocar_nulo                     ; se rax == 0, coloca o '\0' no inicio do buffer em caso de entrada vazia
 
-    cmp byte [rsi + rax - 1], 10        ; o ultimo caractere lido é '\n' (ASCII 10)?
-    jne .colocar_nulo                   ; jump not equal (jne) se não for, coloca '\0' depois do ultimo byte
-    dec rax                             ; se for, recua 1 posição para sobreescrever o '\n'  
+    cmp byte [rsi + rax - 1], 10         ; o ultimo caractere lido é '\n' (ASCII 10)?
+    jne .colocar_nulo                    ; se não for, coloca '\0' depois do ultimo byte
+    dec rax                              ; se for, recua 1 posição para sobreescrever o '\n'  
   
 .colocar_nulo:
-    mov byte [rsi + rax], 0             ; substitui '\n' por '\0' ou encerra
+    mov byte [rsi + rax], 0              ; substitui '\n' por '\0' ou encerra
 
 .fim_leitura:
-    mov rsp, rbp                        ; restaura o topo da pilha
-    pop rbp                             ; restaura o RBP antigo
-    ret                                 ; retorna para a proxima instrução depois do call
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
+;--------------------------------------------------------------------------
+; função: abre_arquivo(char* nome_arquivo, int modo_abertura)
+; objetivo: abre ou cria um arquivo usando a syscall open
+; parametro: [rbp + 16] -> char* nome_arquivo
+;            [rbp + 24] -> int modo_abertura
+; retorno: rax -> descritor do arquivo aberto (ou < 0 em caso de erro)
+;--------------------------------------------------------------------------
+abre_arquivo:
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+    mov rax, 2                           ; syscall: sys_open
+    mov rdi, [rbp + 16]                  ; nome do arquivo (1° parametro)
+    mov rsi, [rbp + 24]                  ; modo de abertura (0 = leitura, 577 = escrita) (2° parametro)
+    mov rdx, 438                         ; permissões (0666 em octal: rw-rw-rw-)
+    syscall                              ; abre o arquivo e retorna o descritor em rax
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
+;--------------------------------------------------------------------------
+; função: le_byte_arquivo(int descritor_arquivo, char* byte_arq)
+; objetivo: lê 1 byte de um arquivo aberto usando a syscall read
+; parametro: [rbp + 16] -> int descritor_arquivo
+;            [rbp + 24] -> char* byte_arq
+; retorno: rax -> quantidade de bytes lidos (1 se leu, 0 se chegou ao fim/EOF)
+;--------------------------------------------------------------------------
+le_byte_arquivo:
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+    mov rax, 0                           ; syscall: sys_read
+    mov rdi, [rbp + 16]                  ; descritor do arquivo (1° parametro)
+    mov rsi, [rbp + 24]                  ; endereço da variável byte_arq (2° parametro)
+    mov rdx, 1                           ; quantidade de bytes que queremos ler (1)
+    syscall                              ; lê 1 byte do arquivo e retorna a quantidade de bytes lidos em rax
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
+;--------------------------------------------------------------------------
+; função: fecha_arquivo(int descritor_arquivo)
+; objetivo: fecha um arquivo aberto usando a syscall close
+; parametro: [rbp + 16] -> int descritor_arquivo
+; retorno: rax -> 0 em caso de sucesso
+;--------------------------------------------------------------------------
+fecha_arquivo:
+    push rbp                             ; salva o RBP antigo na pilha
+    mov rbp, rsp                         ; fixa RBP como referencia desta função
+
+    mov rax, 3                           ; syscall: sys_close
+    mov rdi, [rbp + 16]                  ; descritor do arquivo (1° parametro)
+    syscall                              ; fecha o arquivo
+
+    mov rsp, rbp                         ; restaura o topo da pilha
+    pop rbp                              ; restaura o RBP antigo
+    ret                                  ; retorna para a proxima instrução depois do call
+
 
     ; [x] TODO: solicitar e ler nome do arquivo de entrada
     ; [x] TODO: solicitar e ler nome do arquivo de saída
-    ; [ ] TODO: abrir arquivos usando abre_arquivo
+    ; [x] TODO: abrir arquivos usando abre_arquivo
     ; [ ] TODO: loop de leitura byte a byte
     ; [ ] TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
     ; [ ] TODO: combinar bits para reconstruir o code point
@@ -131,4 +205,3 @@ fim_programa:
     mov rax, 60                          ; syscall exit
     xor rdi, rdi                         ; codigo de saida 0
     syscall                              ; encerra o programa
-
