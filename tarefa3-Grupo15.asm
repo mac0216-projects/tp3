@@ -1,5 +1,5 @@
 global _start, nome_saida, code_point
-extern gera_string_hexadecimal
+extern gera_string_hexadecimal, grava_string_arquivo
 
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
@@ -186,6 +186,14 @@ loop_leitura:
     push qword [rel code_point]
     call gera_string_hexadecimal
     add rsp, 16
+
+    lea rax, [rel buffer_hex]
+    push rax
+    push qword [rel descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
+
+    jmp loop_leitura
 
     jmp loop_leitura                     ; volta para ler o próximo caractere
 

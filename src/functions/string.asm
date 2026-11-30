@@ -3,14 +3,7 @@ extern nome_entrada, nome_saida, escreve_arquivo
 
 section .text
 
-;Grava no arquivo a string que contém LF e termina em NUL. Grave o LF, mas não o NUL.
-grava_string_arquivo: ;(int descritor_arquivo, char* buffer)
-    push rbp
-    mov rbp, rsp
-
-    pop rbp
-    ret
-
+;-------------------------------------------------------------------------------
 
 ;Converte o valor para hexadecimal maiúsculo com prefixo 0x, acrescenta LF e termina a string com NUL
 gera_string_hexadecimal: ; (int valor, char* buffer)
@@ -66,6 +59,60 @@ gera_string_hexadecimal: ; (int valor, char* buffer)
         mov rax, rdi
         sub rax, [rbp + 24]      ; retorna o tamanho, incluindo LF e sem contar NUL
 
+        mov rsp, rbp
+        pop rbp
+        ret
+
+;-------------------------------------------------------------------------------
+
+;Grava no arquivo a string que contém LF e termina em NUL. Grave o LF, mas não o NUL.
+grava_string_arquivo: ; (int descritor_arquivo, char* buffer)
+    push rbp
+    mov rbp, rsp
+    push r12                     ; preserva r12, usado para contar bytes gravados
+
+    mov r8, [rbp + 16]           ; 1º argumento: descritor do arquivo
+    mov r9, [rbp + 24]           ; 2º argumento: endereço do buffer
+    xor r10, r10                 ; tamanho da string, sem contar o NUL
+
+    .contar:
+        cmp byte [r9 + r10], 0
+        je .comecar_gravacao
+        inc r10
+        jmp .contar
+
+    .comecar_gravacao:
+        xor r12, r12                 ; total de bytes gravados
+
+    .gravar:
+        test r10, r10
+        jz .sucesso                  ; todos os bytes foram gravados
+
+        mov rax, 1                   ; syscall write
+        mov rdi, r8                  ; descritor do arquivo
+        mov rsi, r9                  ; endereço do próximo byte
+        mov rdx, r10                 ; quantidade de bytes restantes
+        syscall
+
+        test rax, rax
+        js .erro
+        jz .sucesso                  ; evita loop infinito se write não avançar
+
+        add r9, rax                  ; avança pelo que foi gravado
+        sub r10, rax                 ; atualiza o que falta
+        add r12, rax
+        jmp .gravar
+
+    .erro:
+        test r12, r12
+        jnz .sucesso                 ; se a gravação foi parcial, retorna a quantidade gravada
+        jmp .finalizar               ; sem bytes gravados, mantém em rax o erro negativo
+
+    .sucesso:
+        mov rax, r12                 ; retorna a quantidade gravada
+
+    .finalizar:
+        pop r12
         mov rsp, rbp
         pop rbp
         ret
