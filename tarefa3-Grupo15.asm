@@ -1,6 +1,5 @@
-; Esqueleto NASM x86-64 Linux
-
-global _start
+global _start, nome_saida, code_point
+extern gera_string_hexadecimal, grava_string_arquivo
 
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
@@ -38,14 +37,6 @@ _start:
     push nome_saida                      ; 1° parametro - empilha o endereço de nome_saida
     call le_string                       ; chama a subrotina
     add rsp, 16                          ; ao voltar, descarta TAM_MAX_LEITURA e nome_saida da pilha
-
-    ; TEST --------------
-    push nome_entrada
-    call escreve_string
-    add rsp, 8
-    push nome_saida
-    call escreve_string
-    add rsp, 8
 
     ; --- 3. Abre arquivo de entrada (modo 0 = somente leitura) ---
     push 0                               ; 2° parametro - empilha o modo de abertura (0 = O_RDONLY)
@@ -180,8 +171,22 @@ loop_leitura:
     jmp .proximo_caractere
     
 .proximo_caractere:
-    ; --- PONTO DE INTEGRAÇÃO (gera_string_hexadecimal + grava_string_arquivo) ---
-    ; O valor inteiro já está pronto em [code_point]
+    ; Converte o code_point e grava o resultado em buffer_hex.
+    ; A função recebe (valor, buffer), então empilhamos os argumentos ao contrário.
+    lea rax, [rel buffer_hex]
+    push rax
+    push qword [rel code_point]
+    call gera_string_hexadecimal
+    add rsp, 16
+
+    lea rax, [rel buffer_hex]
+    push rax
+    push qword [rel descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
+
+    jmp loop_leitura
+
     jmp loop_leitura                     ; volta para ler o próximo caractere
 
 .fim_leitura_arquivo:
