@@ -38,14 +38,6 @@ _start:
     call le_string                       ; chama a subrotina
     add rsp, 16                          ; ao voltar, descarta TAM_MAX_LEITURA e nome_saida da pilha
 
-    ; TEST --------------
-    push nome_entrada
-    call escreve_string
-    add rsp, 8
-    push nome_saida
-    call escreve_string
-    add rsp, 8
-
     ; --- 3. Abre arquivo de entrada (modo 0 = somente leitura) ---
     push 0                               ; 2° parametro - empilha o modo de abertura (0 = O_RDONLY)
     push nome_entrada                    ; 1° parametro - empilha o endereço de nome_entrada
